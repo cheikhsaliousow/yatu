@@ -7,6 +7,7 @@
 
   const STORAGE_KEY = 'yatu_orders_v1';
   const GALLERY_KEY = 'yatu_realisations_v1';
+  const CLIENTS_KEY = 'yatu_clients_v1';
   const DAY_MS = 86400000;
 
   const $ = (id) => document.getElementById(id);
@@ -45,8 +46,10 @@
   let pendingPhotoMode = null;
   let freePhotoId = null;
   let gallery = [];
+  let clients = [];
   let mobileTab = 'atelier';
   let formStep = 1;
+  let formPhoto = '';
   let overlayStack = [];
   let openOverlayEl = null;
   let toastTimer = 0;
@@ -181,37 +184,6 @@
   }
 
   /* ---------------- stockage local ---------------- */
-  function seedOrders() {
-    const t = todayISO();
-    const now = Date.now();
-    return [
-      {
-        id: 'demo_aicha', client: 'Aïcha Diallo', phone: '06 12 34 56 78',
-        model: 'Robe de soirée sur mesure', price: 185000,
-        orderDate: addDaysISO(t, -2), deliveryDate: addDaysISO(t, 3),
-        delivered: false, createdAt: now - 200000
-      },
-      {
-        id: 'demo_marc', client: 'Marc Lefèvre', phone: '07 88 45 21 09',
-        model: 'Costume 3 pièces en laine', price: 350000,
-        orderDate: addDaysISO(t, -6), deliveryDate: t,
-        delivered: false, createdAt: now - 180000
-      },
-      {
-        id: 'demo_sofia', client: 'Sofia Benali', phone: '06 74 20 11 83',
-        model: 'Retouche manteau + doublure', price: 55000,
-        orderDate: addDaysISO(t, -12), deliveryDate: addDaysISO(t, -2),
-        delivered: false, createdAt: now - 160000
-      },
-      {
-        id: 'demo_julien', client: 'Julien Moreau', phone: '06 55 08 77 41',
-        model: 'Chemise oxford brodée', price: 80000,
-        orderDate: addDaysISO(t, -18), deliveryDate: addDaysISO(t, -10),
-        delivered: true, createdAt: now - 140000
-      }
-    ];
-  }
-
   function normalizeOrder(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const client = String(raw.client || '').trim();
@@ -239,7 +211,8 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw === null) {
-        orders = seedOrders();
+        // Démarrage vierge : aucune donnée de démonstration
+        orders = [];
         persist();
         return;
       }
@@ -296,6 +269,90 @@
     } catch (e) {
       return false;
     }
+  }
+
+  /* ---------------- contacts / clients ---------------- */
+  function phoneKey(phone) {
+    return String(phone || '').replace(/\D/g, '');
+  }
+
+  function clientKeyOf(name, phone) {
+    const p = phoneKey(phone);
+    return p ? 'p:' + p : 'n:' + norm(name);
+  }
+
+  function normalizeClient(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = String(raw.name || raw.client || '').trim();
+    const phone = String(raw.phone || '').trim();
+    if (!name && !phone) return null;
+    return {
+      id: String(raw.id || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))),
+      name,
+      phone,
+      createdAt: Number(raw.createdAt) || Date.now(),
+      updatedAt: Number(raw.updatedAt) || Number(raw.createdAt) || Date.now()
+    };
+  }
+
+  function loadClients() {
+    try {
+      const raw = localStorage.getItem(CLIENTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      clients = Array.isArray(parsed) ? parsed.map(normalizeClient).filter(Boolean) : [];
+    } catch (e) {
+      clients = [];
+    }
+    const seen = {};
+    clients = clients.filter((c) => {
+      const k = clientKeyOf(c.name, c.phone);
+      if (seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+  }
+
+  function persistClients() {
+    try {
+      localStorage.setItem(CLIENTS_KEY, JSON.stringify(clients));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function rememberClient(name, phone) {
+    const n = String(name || '').trim();
+    const p = String(phone || '').trim();
+    if (!n && !p) return false;
+    const pk = phoneKey(p);
+    const nk = norm(n);
+    let found = null;
+    if (pk) found = clients.find((c) => phoneKey(c.phone) === pk);
+    if (!found && nk) found = clients.find((c) => norm(c.name) === nk);
+    if (found) {
+      let changed = false;
+      if (n && found.name !== n) { found.name = n; changed = true; }
+      if (p && found.phone !== p) { found.phone = p; changed = true; }
+      if (changed) { found.updatedAt = Date.now(); return true; }
+      return false;
+    }
+    clients.push({
+      id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: n,
+      phone: p,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+    return true;
+  }
+
+  function syncContactsFromOrders() {
+    let changed = false;
+    for (let i = 0; i < orders.length; i++) {
+      if (rememberClient(orders[i].client, orders[i].phone)) changed = true;
+    }
+    if (changed) persistClients();
   }
 
   /* ---------------- toast ---------------- */
@@ -387,6 +444,7 @@
 
     renderAgenda();
     renderPhotos();
+    renderClients();
     els.menuOrdersBadge.textContent = String(orders.length);
     els.menuOrdersBadge.hidden = !orders.length;
     const photoTotal = orders.filter((o) => o.delivered && o.photo).length + gallery.length;
@@ -508,8 +566,70 @@
     }).join('');
   }
 
+  function renderClients() {
+    if (!els.clientsGrid) return;
+    const stats = {};
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      const k = clientKeyOf(o.client, o.phone);
+      const s = stats[k] || (stats[k] = { count: 0, delivered: 0, total: 0, last: 0, lastDate: '' });
+      s.count += 1;
+      if (o.delivered) s.delivered += 1;
+      s.total += Number(o.price) || 0;
+      const t = o.deliveredAt || o.createdAt || 0;
+      if (t >= s.last) { s.last = t; s.lastDate = o.orderDate || ''; }
+    }
+    const rows = clients.map((c) => {
+      const k = clientKeyOf(c.name, c.phone);
+      const st = stats[k] || { count: 0, delivered: 0, total: 0, last: 0, lastDate: '' };
+      return { c, st };
+    }).sort((a, b) => b.st.count - a.st.count || b.st.total - a.st.total || (b.st.last - a.st.last) || a.c.name.localeCompare(b.c.name, 'fr'));
+    els.clientsCount.textContent = String(rows.length);
+    if (!rows.length) {
+      els.clientsGrid.innerHTML = '';
+      els.clientsEmpty.hidden = false;
+      return;
+    }
+    els.clientsEmpty.hidden = true;
+    const palettes = [
+      ['#FFC81B', '#111111'],
+      ['#FFDCE8', '#111111'],
+      ['#B8E62E', '#111111'],
+      ['#7C5CFC', '#FFFFFF'],
+      ['#FF4F8F', '#111111']
+    ];
+    els.clientsGrid.innerHTML = rows.map((row, i) => {
+      const c = row.c, st = row.st, rank = i + 1;
+      const initials = (c.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase() || '?';
+      const pal = palettes[i % palettes.length];
+      const countTxt = st.count === 0 ? 'Aucune commande' : st.count + ' commande' + (st.count > 1 ? 's' : '');
+      const lastTxt = st.count
+        ? 'Dernière : ' + fmtShortDate(st.lastDate || todayISO())
+        : 'Contact enregistré';
+      const tags = [];
+      if (rank === 1 && st.count > 0) tags.push('<span class="client-tag">★ Meilleur client</span>');
+      if (st.count >= 2) tags.push('<span class="client-tag">Fidèle</span>');
+      const phoneLink = c.phone
+        ? '<a class="client-phone" href="tel:' + esc(cleanPhone(c.phone)) + '">' + iconSvg('phone') + ' ' + esc(c.phone) + '</a>'
+        : '';
+      return '<article class="client-card' + (rank === 1 && st.count > 0 ? ' top' : '') + '">' +
+        '<span class="client-rank" aria-label="Rang ' + rank + '">#' + rank + '</span>' +
+        '<span class="client-avatar" style="background:' + pal[0] + ';color:' + pal[1] + '">' + esc(initials) + '</span>' +
+        '<div class="client-info">' +
+          '<div class="client-head"><b class="client-name">' + esc(c.name || 'Client') + '</b>' + tags.join('') + '</div>' +
+          phoneLink +
+          '<div class="client-meta">' +
+            '<span class="client-count">' + esc(countTxt) + '</span>' +
+            (st.count ? '<span class="client-spent">' + esc(fmtPrice(st.total)) + '</span>' : '') +
+            '<span class="client-last">' + esc(lastTxt) + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+  }
+
   function setTab(tab, opts) {
-    if (tab !== 'atelier' && tab !== 'orders' && tab !== 'photos') tab = 'atelier';
+    if (tab !== 'atelier' && tab !== 'orders' && tab !== 'clients' && tab !== 'photos') tab = 'atelier';
     mobileTab = tab;
     document.body.dataset.tab = tab;
     document.querySelectorAll('.menu-item').forEach((btn) => {
@@ -591,7 +711,10 @@
       ? '<div class="detail-photo"><img src="' + esc(o.photo) + '" alt="Photo de la tenue : ' + esc(o.model) + '"></div>'
       : '';
     const photoAction = o.delivered
-      ? '<button class="btn ghost detail-photo-btn" id="detailPhotoBtn" type="button">' + (o.photo ? 'Reprendre la photo' : 'Ajouter une photo') + '</button>'
+      ? '<div class="detail-photo-actions">' +
+          '<button class="btn ghost detail-photo-btn" id="detailPhotoBtn" type="button">' + (o.photo ? 'Reprendre la photo' : 'Prendre une photo') + '</button>' +
+          '<button class="btn ghost detail-photo-btn" id="detailPhotoGalleryBtn" type="button">' + (o.photo ? 'Choisir une autre photo' : 'Choisir dans la galerie') + '</button>' +
+        '</div>'
       : '';
     els.detailBody.innerHTML =
       photoBlock +
@@ -645,9 +768,10 @@
     }
     askConfirm({
       title: 'Commande terminée ?',
-      text: 'La commande de ' + o.client + ' (' + o.model + ') va être marquée livrée. Souhaitez-vous prendre une photo de la tenue ?',
+      text: 'La commande de ' + o.client + ' (' + o.model + ') va être marquée livrée. ' +
+        (o.photo ? 'Une photo y est déjà jointe : souhaitez-vous la reprendre ?' : 'Souhaitez-vous prendre une photo de la tenue ?'),
       cancelLabel: 'Non merci',
-      okLabel: 'Prendre en photo',
+      okLabel: o.photo ? 'Reprendre la photo' : 'Prendre en photo',
       okClass: 'primary',
       icon: 'camera',
       onCancel: () => markDelivered(o.id, false),
@@ -655,29 +779,44 @@
     });
   }
 
-  function openPhotoPicker(id) {
-    pendingPhotoMode = 'order';
-    pendingPhotoOrderId = id;
+  function openPhotoSource(source, mode, orderId) {
+    pendingPhotoMode = mode;
+    pendingPhotoOrderId = orderId || null;
+    const input = source === 'gallery' ? els.galleryInput : els.photoInput;
     try {
-      els.photoInput.value = '';
-      els.photoInput.click();
+      input.value = '';
+      input.click();
     } catch (e) {
       pendingPhotoMode = null;
       pendingPhotoOrderId = null;
-      showToast('Appareil photo indisponible sur cet appareil.', 'warn');
+      showToast('Sélection de photo indisponible sur cet appareil.', 'warn');
     }
   }
 
-  function openFreePhotoPicker() {
-    pendingPhotoMode = 'free';
-    pendingPhotoOrderId = null;
-    try {
-      els.photoInput.value = '';
-      els.photoInput.click();
-    } catch (e) {
-      pendingPhotoMode = null;
-      showToast('Appareil photo indisponible sur cet appareil.', 'warn');
-    }
+  function openPhotoPicker(id) {
+    openPhotoSource('camera', 'order', id);
+  }
+
+  function openGalleryForOrder(id) {
+    openPhotoSource('gallery', 'order', id);
+  }
+
+  function openFreePhotoPicker(source) {
+    openPhotoSource(source === 'camera' ? 'camera' : 'gallery', 'free', null);
+  }
+
+  function openFormPhotoPicker(source) {
+    openPhotoSource(source === 'camera' ? 'camera' : 'gallery', 'form', null);
+  }
+
+  function renderFormPhoto() {
+    if (!els.formPhotoPreview) return;
+    const has = !!formPhoto;
+    els.formPhotoPreview.hidden = !has;
+    els.formPhotoEmpty.hidden = has;
+    els.formPhotoRemoveBtn.hidden = !has;
+    if (has) els.formPhotoImg.src = formPhoto;
+    else els.formPhotoImg.removeAttribute('src');
   }
 
   function openFreePhoto(id, isNew) {
@@ -750,17 +889,45 @@
     });
   }
 
-  async function handlePhotoPicked() {
-    const file = els.photoInput.files && els.photoInput.files[0];
+  function onPhotoInputChange(e) {
+    const input = e && e.target ? e.target : els.photoInput;
+    const file = input.files && input.files[0];
+    try { input.value = ''; } catch (err) {}
+    if (!file) { pendingPhotoMode = null; pendingPhotoOrderId = null; return; }
+    if (!pendingPhotoMode) {
+      if (els.formOverlay && !els.formOverlay.classList.contains('hidden') && formStep === 2) {
+        pendingPhotoMode = 'form';
+        pendingPhotoOrderId = null;
+      } else if (els.detailOverlay && !els.detailOverlay.classList.contains('hidden') && detailId) {
+        pendingPhotoMode = 'order';
+        pendingPhotoOrderId = detailId;
+      } else {
+        pendingPhotoMode = 'free';
+        pendingPhotoOrderId = null;
+      }
+    }
+    handlePickedFile(file);
+  }
+
+  async function handlePickedFile(file) {
     const mode = pendingPhotoMode;
     const orderId = pendingPhotoOrderId;
     pendingPhotoMode = null;
     pendingPhotoOrderId = null;
-    try { els.photoInput.value = ''; } catch (e) {}
     if (!file || !mode) return;
+    if (mode === 'form') {
+      try {
+        formPhoto = await compressPhoto(file, 900, 0.72);
+        renderFormPhoto();
+        showToast('Photo ajoutée à la commande');
+      } catch (e) {
+        showToast('Impossible de lire la photo.', 'warn');
+      }
+      return;
+    }
     if (mode === 'free') {
       let data;
-      try { data = await compressPhoto(file, 720, 0.72); }
+      try { data = await compressPhoto(file, 900, 0.72); }
       catch (e) { showToast('Impossible de lire la photo.', 'warn'); return; }
       const item = {
         id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
@@ -770,7 +937,7 @@
       };
       gallery.unshift(item);
       if (!persistGallery()) {
-        try { item.photo = await compressPhoto(file, 480, 0.55); } catch (e) {}
+        try { item.photo = await compressPhoto(file, 600, 0.55); } catch (e) {}
         if (!persistGallery()) {
           gallery = gallery.filter((x) => x.id !== item.id);
           persistGallery();
@@ -789,9 +956,9 @@
     const prevDelivered = o.delivered;
     const prevDeliveredAt = o.deliveredAt || 0;
     try {
-      o.photo = await compressPhoto(file, 720, 0.72);
+      o.photo = await compressPhoto(file, 900, 0.72);
       if (!persist()) {
-        o.photo = await compressPhoto(file, 480, 0.55);
+        o.photo = await compressPhoto(file, 600, 0.55);
         if (!persist()) {
           o.photo = prevPhoto;
           o.delivered = prevDelivered;
@@ -896,6 +1063,7 @@
     const editing = id ? orders.find((x) => x.id === id) : null;
     if (id && !editing) return;
     editingId = editing ? editing.id : null;
+    formPhoto = editing ? (editing.photo || '') : '';
 
     if (editing) {
       els.clientInput.value = editing.client;
@@ -914,6 +1082,7 @@
       els.deliveryDateInput.value = addDaysISO(todayISO(), 7);
     }
     els.deliveryDateInput.min = els.orderDateInput.value || '';
+    renderFormPhoto();
     openOverlay(els.formOverlay);
     goFormStep(1);
     window.setTimeout(() => {
@@ -1041,13 +1210,15 @@
       model,
       price: Math.round(price),
       orderDate,
-      deliveryDate
+      deliveryDate,
+      photo: formPhoto || ''
     };
 
     if (editingId) {
       const o = orders.find((x) => x.id === editingId);
       if (!o) { closeOverlay(els.formOverlay); return; }
       Object.assign(o, payload);
+      if (rememberClient(client, phone)) persistClients();
       if (!persist()) showToast('Sauvegarde impossible sur cet appareil.', 'warn');
       closeOverlay(els.formOverlay);
       render();
@@ -1055,6 +1226,7 @@
     } else {
       const o = Object.assign({ id: makeId(), delivered: false, createdAt: Date.now() }, payload);
       orders.push(o);
+      if (rememberClient(client, phone)) persistClients();
       justAddedId = o.id;
       filterMode = 'all';
       els.searchInput.value = '';
@@ -1127,7 +1299,8 @@
       if (btn) openDetail(btn.getAttribute('data-open'));
     });
 
-    els.addFreePhotoBtn.addEventListener('click', openFreePhotoPicker);
+    els.addFreePhotoBtn.addEventListener('click', () => openFreePhotoPicker('gallery'));
+    els.addFreePhotoCameraBtn.addEventListener('click', () => openFreePhotoPicker('camera'));
     els.freePhotoClose.addEventListener('click', () => closeOverlay(els.freePhotoOverlay));
     els.freePhotoSave.addEventListener('click', saveFreePhoto);
     els.freePhotoDelete.addEventListener('click', deleteFreePhoto);
@@ -1136,12 +1309,15 @@
     });
 
     els.detailBody.addEventListener('click', (e) => {
-      const btn = e.target.closest('#detailPhotoBtn');
-      if (btn && detailId) openPhotoPicker(detailId);
+      if (e.target.closest('#detailPhotoBtn')) { if (detailId) openPhotoPicker(detailId); return; }
+      if (e.target.closest('#detailPhotoGalleryBtn')) { if (detailId) openGalleryForOrder(detailId); }
     });
 
-    els.photoInput.addEventListener('change', handlePhotoPicked);
-    els.photoInput.addEventListener('cancel', () => { pendingPhotoOrderId = null; pendingPhotoMode = null; });
+    els.photoInput.addEventListener('change', onPhotoInputChange);
+    els.galleryInput.addEventListener('change', onPhotoInputChange);
+    const clearPendingPhoto = () => { pendingPhotoOrderId = null; pendingPhotoMode = null; };
+    els.photoInput.addEventListener('cancel', clearPendingPhoto);
+    els.galleryInput.addEventListener('cancel', clearPendingPhoto);
     els.emptyAction.addEventListener('click', () => {
       const mode = els.emptyAction.dataset.mode;
       if (mode === 'clear-search') {
@@ -1184,6 +1360,13 @@
     els.detailDelete.addEventListener('click', deleteDetailOrder);
 
     els.formClose.addEventListener('click', () => closeOverlay(els.formOverlay));
+    els.formPhotoGalleryBtn.addEventListener('click', () => openFormPhotoPicker('gallery'));
+    els.formPhotoCameraBtn.addEventListener('click', () => openFormPhotoPicker('camera'));
+    els.formPhotoRemoveBtn.addEventListener('click', () => {
+      formPhoto = '';
+      renderFormPhoto();
+      showToast('Photo retirée');
+    });
     els.formCancel.addEventListener('click', () => {
       if (formStep > 1) { goFormStep(formStep - 1, { focus: true }); return; }
       closeOverlay(els.formOverlay);
@@ -1285,8 +1468,12 @@
       'confirmOverlay', 'confirmIcon', 'confirmTitle', 'confirmText', 'confirmCancel', 'confirmOk',
       'agendaCount', 'nextList', 'photoCount', 'photosGrid', 'photosEmpty', 'photoInput',
       'mobileMenu', 'menuOrdersBadge', 'menuPhotosBadge', 'toast',
-      'formSteps', 'formRecap', 'addFreePhotoBtn', 'freePhotoOverlay', 'freePhotoTitle',
+      'formSteps', 'formRecap', 'addFreePhotoBtn', 'addFreePhotoCameraBtn', 'galleryInput',
+      'freePhotoOverlay', 'freePhotoTitle',
       'freePhotoImg', 'freePhotoName', 'freePhotoClose', 'freePhotoSave', 'freePhotoDelete',
+      'formPhotoPreview', 'formPhotoImg', 'formPhotoEmpty',
+      'formPhotoGalleryBtn', 'formPhotoCameraBtn', 'formPhotoRemoveBtn',
+      'clientsSection', 'clientsGrid', 'clientsEmpty', 'clientsCount',
       'notifNote'
     ].forEach((id) => { els[id] = $(id); });
 
@@ -1315,6 +1502,8 @@
 
     loadOrders();
     loadGallery();
+    loadClients();
+    syncContactsFromOrders();
     bindEvents();
     setTab('atelier', { scroll: false });
     render();
@@ -1328,6 +1517,13 @@
       if (/appassets\.androidplatform\.net$/i.test(host)) return;
       const secure = location.protocol === 'https:' || host === 'localhost' || host === '127.0.0.1';
       if (!secure) return;
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloadedForUpdate = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloadedForUpdate) return;
+        reloadedForUpdate = true;
+        try { window.location.reload(); } catch (e) {}
+      });
       const doRegister = () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       };

@@ -3,7 +3,7 @@
    - navigation (HTML) : réseau d'abord, cache en secours ;
    - fichiers statiques : cache d'abord, réseau et mise en cache ensuite.
    Tous les chemins sont relatifs pour fonctionner à la racine comme dans un sous-dossier. */
-const CACHE_VERSION = 'yatu-pwa-v1.2.2';
+const CACHE_VERSION = 'yatu-pwa-v1.3.1';
 const APP_SHELL = [
   './',
   './index.html',
