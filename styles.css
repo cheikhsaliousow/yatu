@@ -2089,7 +2089,49 @@ button { -webkit-tap-highlight-color: transparent; }
   stroke-linejoin: round;
 }
 
-.client-phone:hover { text-decoration: underline; }
+.client-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.client-call,
+.client-wa {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 13px;
+  box-shadow: 2px 2px 0 var(--ink);
+  text-decoration: none;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease, background 0.15s ease;
+}
+
+.client-call { background: var(--yellow); }
+.client-wa { background: #25D366; }
+
+.client-call svg,
+.client-wa svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.client-call:hover { filter: brightness(1.05); }
+.client-wa:hover { filter: brightness(1.06); }
+.client-call:active,
+.client-wa:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
+.client-card.top .client-call { background: var(--paper); }
+
+.client-phone:hover { text-decoration: none; }
 
 .client-meta {
   margin-top: 3px;
@@ -2391,4 +2433,232 @@ button { -webkit-tap-highlight-color: transparent; }
       font-size: 13.5px;
     }
   }
+}
+
+/* ============================================================
+   Écran de lancement animé (proposition à valider)
+   ============================================================ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  overflow: hidden;
+  background: var(--yellow);
+  border-bottom: 3px solid var(--ink);
+  border-radius: 0 0 32px 32px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Bandeau encre derrière la barre d'état iOS */
+.splash::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--ink);
+}
+
+.splash.leaving {
+  animation: splashOut 0.52s cubic-bezier(0.62, 0, 0.3, 1) forwards;
+}
+
+@keyframes splashOut {
+  from { transform: translateY(0); }
+  to { transform: translateY(-106%); }
+}
+
+.splash-shape {
+  position: absolute;
+  border: 3px solid var(--ink);
+  pointer-events: none;
+}
+
+.shape-purple {
+  width: 230px;
+  height: 230px;
+  top: -80px;
+  right: -78px;
+  border-radius: 50%;
+  background: var(--purple);
+  box-shadow: -6px 6px 0 var(--ink);
+  animation: splashShapeA 0.8s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+
+.shape-pink {
+  width: 210px;
+  height: 210px;
+  left: -84px;
+  bottom: 9%;
+  border-radius: 54px;
+  background: var(--pink);
+  box-shadow: 6px -6px 0 var(--ink);
+  animation: splashShapeB 0.85s cubic-bezier(0.2, 0.9, 0.25, 1.15) 0.05s both;
+}
+
+.shape-lime {
+  width: 88px;
+  height: 88px;
+  right: -26px;
+  bottom: 17%;
+  border-radius: 24px;
+  background: var(--lime);
+  box-shadow: 4px 4px 0 var(--ink);
+  animation: splashShapeC 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15) 0.14s both;
+}
+
+.splash-dots {
+  position: absolute;
+  left: 24px;
+  top: 13%;
+  width: 120px;
+  height: 120px;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(17, 17, 17, 0.5) 2.4px, transparent 2.6px);
+  background-size: 16px 16px;
+  animation: splashDots 0.9s ease both 0.1s;
+}
+
+@keyframes splashShapeA {
+  from { opacity: 0; transform: translate(70px, -70px) scale(0.55) rotate(-18deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes splashShapeB {
+  from { opacity: 0; transform: translate(-70px, 70px) rotate(-6deg) scale(0.65); }
+  to { opacity: 1; transform: rotate(18deg); }
+}
+
+@keyframes splashShapeC {
+  from { opacity: 0; transform: translate(40px, 40px) rotate(22deg) scale(0.5); }
+  to { opacity: 1; transform: rotate(-14deg); }
+}
+
+@keyframes splashDots {
+  from { opacity: 0; transform: translateX(-24px) rotate(-8deg); }
+  to { opacity: 1; transform: translateX(0) rotate(-8deg); }
+}
+
+.splash-card {
+  position: relative;
+  z-index: 2;
+  width: min(86vw, 342px);
+  padding: 26px 22px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 28px;
+  box-shadow: 8px 8px 0 var(--ink);
+  animation: splashCardIn 0.85s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+
+@keyframes splashCardIn {
+  0% { opacity: 0; transform: translateY(36px) scale(0.72) rotate(-4deg); }
+  55% { opacity: 1; transform: translateY(-8px) scale(1.035) rotate(1.2deg); }
+  78% { opacity: 1; transform: translateY(2px) scale(0.985) rotate(-0.4deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+.splash-plate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--ink);
+  animation: splashPlateIn 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.2) 0.18s both;
+}
+
+.splash-plate img {
+  display: block;
+  width: 170px;
+  height: 42px;
+  object-fit: contain;
+}
+
+@keyframes splashPlateIn {
+  from { opacity: 0; transform: scale(0.78) rotate(-3deg); }
+  to { opacity: 1; transform: none; }
+}
+
+.splash-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  background: var(--pink);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  animation: splashChipIn 0.45s ease 0.34s both;
+}
+
+.splash-chip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+
+@keyframes splashChipIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+
+.splash-loader {
+  width: 162px;
+  height: 16px;
+  padding: 2px;
+  overflow: hidden;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--ink);
+  animation: splashLoaderIn 0.4s ease 0.42s both;
+}
+
+.splash-loader i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: repeating-linear-gradient(45deg, var(--pink) 0 7px, #FF7CAC 7px 14px);
+  animation: splashLoad 1.5s cubic-bezier(0.4, 0, 0.2, 1) 0.55s forwards;
+}
+
+@keyframes splashLoaderIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes splashLoad {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+@media (max-width: 360px) {
+  .splash-card { padding: 22px 18px 20px; border-radius: 24px; }
+  .splash-plate img { width: 146px; height: 36px; }
+  .shape-purple { width: 190px; height: 190px; top: -66px; right: -64px; }
+  .shape-pink { width: 170px; height: 170px; }
 }

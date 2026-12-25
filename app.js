@@ -272,8 +272,49 @@
   }
 
   /* ---------------- contacts / clients ---------------- */
+  const COUNTRY_DIAL = {
+    SN: '221', ML: '223', CI: '225', BF: '226', NE: '227', TG: '228', BJ: '229', GN: '224',
+    MR: '222', GM: '220', GW: '245', SL: '232', LR: '231', GH: '233', NG: '234', CM: '237',
+    FR: '33', BE: '32', CH: '41', CA: '1', US: '1', MA: '212', DZ: '213', TN: '216', GA: '241',
+    CG: '242', CD: '243', TD: '235', CF: '236', MG: '261', MU: '230', RW: '250', BI: '257'
+  };
+  let cachedDialCode = '';
+
   function phoneKey(phone) {
     return String(phone || '').replace(/\D/g, '');
+  }
+
+  function getUserDialCode() {
+    if (cachedDialCode) return cachedDialCode;
+    try {
+      if (window.AndroidYatu && typeof window.AndroidYatu.getCountryCode === 'function') {
+        const cc = String(window.AndroidYatu.getCountryCode() || '').replace(/\D/g, '');
+        if (cc) { cachedDialCode = cc; return cc; }
+      }
+    } catch (e) {}
+    try {
+      const loc = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      const m = String(loc).match(/[-_]([A-Za-z]{2})$/);
+      if (m && COUNTRY_DIAL[m[1].toUpperCase()]) {
+        cachedDialCode = COUNTRY_DIAL[m[1].toUpperCase()];
+        return cachedDialCode;
+      }
+    } catch (e) {}
+    cachedDialCode = '221';
+    return cachedDialCode;
+  }
+
+  /* Convertit un numéro local en format international pour WhatsApp (ex. 77 123 45 67 → 221771234567) */
+  function waNumber(phone) {
+    const raw = String(phone || '').trim();
+    let digits = raw.replace(/\D/g, '');
+    if (!digits) return '';
+    const cc = getUserDialCode();
+    if (raw.charAt(0) === '+') return digits;
+    if (digits.indexOf('00') === 0) return digits.slice(2);
+    if (digits.charAt(0) === '0') return cc + digits.replace(/^0+/, '');
+    if (digits.length <= 10) return cc + digits;
+    return digits;
   }
 
   function clientKeyOf(name, phone) {
@@ -610,7 +651,13 @@
       if (rank === 1 && st.count > 0) tags.push('<span class="client-tag">★ Meilleur client</span>');
       if (st.count >= 2) tags.push('<span class="client-tag">Fidèle</span>');
       const phoneLink = c.phone
-        ? '<a class="client-phone" href="tel:' + esc(cleanPhone(c.phone)) + '">' + iconSvg('phone') + ' ' + esc(c.phone) + '</a>'
+        ? '<span class="client-phone">' + iconSvg('phone') + ' ' + esc(c.phone) + '</span>'
+        : '';
+      const callBtn = c.phone
+        ? '<span class="client-actions">' +
+            '<a class="client-call" href="tel:' + esc(cleanPhone(c.phone)) + '" aria-label="Appeler ' + esc(c.name || 'ce client') + '" title="Appeler">' + iconSvg('phone') + '</a>' +
+            '<a class="client-wa" href="https://wa.me/' + esc(waNumber(c.phone)) + '" data-wa="' + esc(waNumber(c.phone)) + '" aria-label="Écrire à ' + esc(c.name || 'ce client') + ' sur WhatsApp" title="WhatsApp">' + iconSvg('whatsapp') + '</a>' +
+          '</span>'
         : '';
       return '<article class="client-card' + (rank === 1 && st.count > 0 ? ' top' : '') + '">' +
         '<span class="client-rank" aria-label="Rang ' + rank + '">#' + rank + '</span>' +
@@ -624,6 +671,7 @@
             '<span class="client-last">' + esc(lastTxt) + '</span>' +
           '</div>' +
         '</div>' +
+        callBtn +
       '</article>';
     }).join('');
   }
@@ -1402,7 +1450,6 @@
       render();
       showToast('Commandes livrées affichées');
     });
-    els.testNotifBtn.addEventListener('click', testNotification);
     els.resetDataBtn.addEventListener('click', handleResetClick);
 
     els.confirmCancel.addEventListener('click', () => {
@@ -1425,6 +1472,24 @@
         if (e.target === ov) closeOverlay(ov);
       });
     });
+
+    document.addEventListener('click', (e) => {
+      const tel = e.target && e.target.closest ? e.target.closest('a[href^="tel:"]') : null;
+      if (tel) {
+        if (window.AndroidYatu && typeof window.AndroidYatu.dial === 'function') {
+          e.preventDefault();
+          try {
+            window.AndroidYatu.dial(decodeURIComponent(tel.getAttribute('href').slice(4)));
+          } catch (err) {}
+        }
+        return;
+      }
+      const wa = e.target && e.target.closest ? e.target.closest('a.client-wa[data-wa]') : null;
+      if (wa && window.AndroidYatu && typeof window.AndroidYatu.openWhatsApp === 'function') {
+        e.preventDefault();
+        try { window.AndroidYatu.openWhatsApp(wa.getAttribute('data-wa')); } catch (err) {}
+      }
+    }, true);
 
     document.addEventListener('click', (e) => {
       const hit = e.target.closest('button, a, input, select, textarea, [role="button"], [role="tab"]');
@@ -1464,7 +1529,7 @@
       'clientInput', 'clientErr', 'phoneInput', 'phoneErr', 'modelInput', 'modelErr',
       'priceInput', 'priceErr', 'orderDateInput', 'orderDateErr', 'deliveryDateInput',
       'deliveryDateErr', 'formError', 'formCancel', 'formSubmit', 'settingsOverlay',
-      'settingsClose', 'settingsStats', 'settingsArchiveBtn', 'testNotifBtn', 'resetDataBtn',
+      'settingsClose', 'settingsStats', 'settingsArchiveBtn', 'resetDataBtn',
       'confirmOverlay', 'confirmIcon', 'confirmTitle', 'confirmText', 'confirmCancel', 'confirmOk',
       'agendaCount', 'nextList', 'photoCount', 'photosGrid', 'photosEmpty', 'photoInput',
       'mobileMenu', 'menuOrdersBadge', 'menuPhotosBadge', 'toast',
