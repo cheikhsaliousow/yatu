@@ -42,6 +42,7 @@ body {
   font-family: var(--body);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  touch-action: manipulation;
 }
 
 body.modal-open { overflow: hidden; }
@@ -2081,5 +2082,24 @@ button { -webkit-tap-highlight-color: transparent; }
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---------------- iPhone / iOS Safari ----------------
+   iOS zoome automatiquement sur le champ actif quand sa police fait moins de 16 px.
+   On force 16 px sur mobile iOS (le design desktop/Android reste inchangé). */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 720px) {
+    .field input,
+    .field select,
+    .field textarea,
+    .field input[type="date"],
+    .search-box input {
+      font-size: 16px;
+    }
+
+    .search-box input::placeholder {
+      font-size: 13.5px;
+    }
   }
 }
